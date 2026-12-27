@@ -7,7 +7,7 @@ import android.view.View;
 import java.text.SimpleDateFormat;
 import java.util.*;
 
-/* Draws the whole panel in a virtual 850-wide coordinate system, so it fits any split size. */
+/* Draws the whole panel in a virtual 620-wide coordinate system, made for half of a 1260x720 screen. */
 public class PanelView extends View {
     public enum Mode { HOME, MUSIC, APPS }
 
@@ -19,7 +19,7 @@ public class PanelView extends View {
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Map<String, RectF> hits = new LinkedHashMap<>();
     private final Actions actions;
-    private float scale = 1, left = 0, h = 840;
+    private float scale = 1, left = 0, h = 660;
     private String pressed;
 
     Mode mode = Mode.HOME;
@@ -37,13 +37,13 @@ public class PanelView extends View {
 
     /* Area for the app grid, in real pixels. */
     Rect appArea() {
-        return new Rect((int) (left + 172 * scale), (int) (260 * scale),
-                (int) (left + 830 * scale), (int) ((h - 140) * scale));
+        return new Rect((int) (left + 16 * scale), (int) (104 * scale),
+                (int) (left + 604 * scale), (int) ((h - 136) * scale));
     }
 
     @Override protected void onSizeChanged(int w, int height, int ow, int oh) {
-        scale = Math.min(w / 850f, height / 760f);
-        left = (w - 850 * scale) / 2;
+        scale = Math.min(w / 620f, height / 660f);
+        left = (w - 620 * scale) / 2;
         h = height / scale;
     }
 
@@ -54,58 +54,79 @@ public class PanelView extends View {
         c.scale(scale, scale);
         hits.clear();
         header(c);
-        rail(c);
 
-        RectF main = new RectF(162, 105, 838, h - 130);
+        RectF main = new RectF(8, 96, 612, h - 128);
         card(c, main, 30);
-        float musicTop = main.bottom - 270;
         if (mode == Mode.HOME) {
-            gauge(c, main.top, musicTop);
-            music(c, new RectF(178, musicTop, 822, main.bottom - 12));
-        } else {
-            text(c, Math.round(speed) + " km/h", 500, 185, 72, Color.WHITE, Paint.Align.CENTER, true);
-            if (mode == Mode.MUSIC) music(c, new RectF(178, 225, 822, main.bottom - 12));
+            float stripTop = main.bottom - 124;
+            gauge(c, main.top, stripTop);
+            strip(c, new RectF(16, stripTop, 604, main.bottom - 8));
+        } else if (mode == Mode.MUSIC) {
+            music(c, new RectF(16, 104, 604, main.bottom - 8));
         }
 
-        float y = h - 108;
-        button(c, "music", "MÜZİK", new RectF(16, y, 216, h - 18), mode == Mode.MUSIC);
-        button(c, "apps", "UYGULAMA", new RectF(226, y, 426, h - 18), mode == Mode.APPS);
-        button(c, "right", "SAĞ EKRAN", new RectF(436, y, 636, h - 18), false);
-        button(c, "settings", "AYARLAR", new RectF(646, y, 846, h - 18), false);
+        String[] ids = {"apps", "music", "phone", "right", "settings"};
+        String[] labels = {"UYGULAMA", "MÜZİK", "TELEFON", "SAĞ EKRAN", "AYARLAR"};
+        for (int i = 0; i < ids.length; i++) {
+            float x = 8 + i * 122;
+            boolean on = (ids[i].equals("apps") && mode == Mode.APPS)
+                    || (ids[i].equals("music") && mode == Mode.MUSIC);
+            button(c, ids[i], labels[i], new RectF(x, h - 118, x + 116, h - 8), on);
+        }
         c.restore();
     }
 
     private void header(Canvas c) {
-        text(c, "QASHQAI", 24, 65, 40, Color.WHITE, Paint.Align.LEFT, true);
-        RectF pill = new RectF(300, 20, 620, 86);
+        /* With the gauge hidden, the speed takes the place of the title. */
+        String title = mode == Mode.HOME ? "QASHQAI" : Math.round(speed) + " km/h";
+        text(c, title, 12, 60, 30, Color.WHITE, Paint.Align.LEFT, true);
+        RectF pill = new RectF(178, 14, 472, 82);
         card(c, pill, 33);
-        hit("down", new RectF(300, 20, 400, 86));
-        hit("up", new RectF(520, 20, 620, 86));
-        text(c, "−", 345, 68, 44, Color.WHITE, Paint.Align.CENTER, false);
-        text(c, "+", 575, 68, 44, Color.WHITE, Paint.Align.CENTER, false);
-        icon(c, muted ? "mute" : "volume", 433, 53, 34, Color.WHITE);
-        hit("mute", new RectF(400, 20, 520, 86));
-        text(c, String.valueOf(volume), 490, 66, 36, Color.WHITE, Paint.Align.CENTER, false);
+        hit("down", new RectF(178, 14, 272, 82));
+        hit("up", new RectF(378, 14, 472, 82));
+        text(c, "−", 218, 62, 44, Color.WHITE, Paint.Align.CENTER, false);
+        text(c, "+", 432, 62, 44, Color.WHITE, Paint.Align.CENTER, false);
+        icon(c, muted ? "mute" : "volume", 298, 48, 32, Color.WHITE);
+        hit("mute", new RectF(272, 14, 378, 82));
+        text(c, String.valueOf(volume), 348, 60, 34, Color.WHITE, Paint.Align.CENTER, false);
         String now = new SimpleDateFormat("HH:mm", Locale.GERMANY).format(new Date());
-        text(c, now, 828, 68, 46, Color.WHITE, Paint.Align.RIGHT, true);
+        text(c, now, 608, 61, 40, Color.WHITE, Paint.Align.RIGHT, true);
     }
 
-    private void rail(Canvas c) {
-        RectF r = new RectF(20, 105, 140, h - 130);
-        card(c, r, 28);
-        String[] ids = {"home", "right", "music", "phone", "bluetooth", "apps"};
-        float step = (r.height() - 12) / ids.length;
-        for (int i = 0; i < ids.length; i++) {
-            RectF cell = new RectF(28, r.top + 6 + i * step, 132, r.top + 6 + (i + 1) * step);
-            boolean on = (ids[i].equals("home") && mode == Mode.HOME) || ids[i].equals(pressed);
-            if (on) glow(c, cell, 20);
-            icon(c, ids[i], cell.centerX(), cell.centerY(), 46, Color.WHITE);
-            hit("rail:" + ids[i], cell);
+    /* One-row player for the home screen. */
+    private void strip(Canvas c, RectF r) {
+        card(c, r, 24);
+        float y = r.centerY();
+        RectF cover = new RectF(r.left + 12, y - 42, r.left + 96, y + 42);
+        cover(c, cover);
+        c.save();
+        c.clipRect(cover.right + 12, r.top, r.right - 262, r.bottom);
+        text(c, title == null ? "Müzik" : title, cover.right + 14, y - 6, 28,
+                Color.WHITE, Paint.Align.LEFT, true);
+        text(c, artist == null ? "Şarkı bilgisi yok" : artist, cover.right + 14, y + 30, 22,
+                GREY, Paint.Align.LEFT, false);
+        c.restore();
+        round(c, "prev", r.right - 216, y, 36);
+        round(c, "play", r.right - 132, y, 42);
+        round(c, "next", r.right - 48, y, 36);
+    }
+
+    private void cover(Canvas c, RectF cover) {
+        if (art != null) {
+            c.drawBitmap(art, null, cover, p);
+        } else {
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(new LinearGradient(cover.left, cover.top, cover.right, cover.bottom,
+                    0xFF2A1670, 0xFFE0469C, Shader.TileMode.CLAMP));
+            c.drawRoundRect(cover, 16, 16, p);
+            p.setShader(null);
+            icon(c, "music", cover.centerX(), cover.centerY(), cover.width() * 0.5f, Color.WHITE);
         }
+        hit("player", cover);
     }
 
     private void gauge(Canvas c, float top, float bottom) {
-        float cx = 500, r = Math.min(250, (bottom - top) * 0.62f), cy = top + 30 + r;
+        float cx = 310, r = Math.min(270, (bottom - top) * 0.62f), cy = top + 30 + r;
         RectF oval = new RectF(cx - r, cy - r, cx + r, cy + r);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeCap(Paint.Cap.ROUND);
@@ -126,7 +147,7 @@ public class PanelView extends View {
             c.drawLine(cx + cos * in, cy + sin * in, cx + cos * (r - 16), cy + sin * (r - 16), p);
         }
         float mid = top + (bottom - top) * 0.45f;
-        text(c, String.valueOf(Math.round(speed)), cx, mid, 120, Color.WHITE, Paint.Align.CENTER, true);
+        text(c, String.valueOf(Math.round(speed)), cx, mid, 150, Color.WHITE, Paint.Align.CENTER, true);
         text(c, "km/h", cx, mid + 44, 34, Color.WHITE, Paint.Align.CENTER, false);
 
         /* Road lines and a simple generic car seen from behind. */
@@ -156,17 +177,7 @@ public class PanelView extends View {
         float controls = r.bottom - 58, bar = controls - 72;
         float size = Math.max(90, Math.min(260, bar - r.top - 60));
         RectF cover = new RectF(r.left + 24, r.top + 20, r.left + 24 + size, r.top + 20 + size);
-        if (art != null) {
-            c.drawBitmap(art, null, cover, p);
-        } else {
-            p.setStyle(Paint.Style.FILL);
-            p.setShader(new LinearGradient(cover.left, cover.top, cover.right, cover.bottom,
-                    0xFF2A1670, 0xFFE0469C, Shader.TileMode.CLAMP));
-            c.drawRoundRect(cover, 16, 16, p);
-            p.setShader(null);
-            icon(c, "music", cover.centerX(), cover.centerY(), size * 0.5f, Color.WHITE);
-        }
-        hit("player", cover);
+        cover(c, cover);
         c.save();
         c.clipRect(cover.right + 20, r.top, r.right - 20, bar - 20);
         text(c, title == null ? "Müzik" : title, cover.right + 24, cover.top + 40, 36,
@@ -210,8 +221,8 @@ public class PanelView extends View {
     private void button(Canvas c, String id, String label, RectF r, boolean on) {
         if (on || id.equals(pressed)) glow(c, r, 28);
         else card(c, r, 28);
-        icon(c, id, r.centerX(), r.top + 32, 34, Color.WHITE);
-        text(c, label, r.centerX(), r.bottom - 12, 24, Color.WHITE, Paint.Align.CENTER, true);
+        icon(c, id, r.centerX(), r.top + 44, 46, Color.WHITE);
+        text(c, label, r.centerX(), r.bottom - 16, 18, Color.WHITE, Paint.Align.CENTER, true);
         hit(id, r);
     }
 
@@ -351,10 +362,10 @@ public class PanelView extends View {
     @Override public boolean onTouchEvent(MotionEvent e) {
         String id = find(e);
         if (e.getAction() == MotionEvent.ACTION_DOWN) {
-            pressed = id == null ? null : id.replace("rail:", "");
+            pressed = id;
         } else if (e.getAction() == MotionEvent.ACTION_UP) {
             pressed = null;
-            if (id != null) actions.on(id.replace("rail:", ""));
+            if (id != null) actions.on(id);
         } else if (e.getAction() == MotionEvent.ACTION_CANCEL) {
             pressed = null;
         }

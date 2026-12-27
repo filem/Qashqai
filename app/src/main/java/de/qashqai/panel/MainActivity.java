@@ -1,6 +1,7 @@
 package de.qashqai.panel;
 
 import android.Manifest;
+import android.accessibilityservice.AccessibilityService;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.*;
@@ -52,9 +53,22 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
             grid.post(() -> grid.setLayoutParams(lp));
         });
         setContentView(root);
+        autoSplit();
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
                     Manifest.permission.ACCESS_COARSE_LOCATION}, 1);
+    }
+
+    /* Opened again from the car's launcher: restore the two halves. */
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        autoSplit();
+    }
+
+    private void autoSplit() {
+        handler.postDelayed(() -> {
+            if (SplitService.instance != null && !isInMultiWindowMode() && hasWindowFocus()) openRight();
+        }, 1500);
     }
 
     @Override public void on(String id) {
@@ -66,7 +80,6 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
             case "settings": settings(); break;
             case "player": openMusic(); break;
             case "phone": system(Intent.ACTION_DIAL); break;
-            case "bluetooth": system(Settings.ACTION_BLUETOOTH_SETTINGS); break;
             case "up": volume(AudioManager.ADJUST_RAISE); break;
             case "down": volume(AudioManager.ADJUST_LOWER); break;
             case "mute": volume(AudioManager.ADJUST_TOGGLE_MUTE); break;
@@ -157,12 +170,40 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
         });
         g.setOnItemClickListener((a, v, pos, id) ->
                 launch(list.get(pos).activityInfo.packageName, Intent.FLAG_ACTIVITY_NEW_TASK));
+        /* Long press: open on the right half instead. */
+        g.setOnItemLongClickListener((a, v, pos, id) -> {
+            openRight(list.get(pos).activityInfo.packageName);
+            return true;
+        });
         return g;
     }
 
+    /* The panel keeps the left half; the chosen app goes to the right half. */
     private void openRight() {
-        String pkg = prefs().getString("right", "com.google.android.apps.maps");
-        launch(pkg, Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT);
+        openRight(prefs().getString("right", "com.google.android.apps.maps"));
+    }
+
+    private void openRight(String pkg) {
+        int flags = Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT;
+        if (isInMultiWindowMode()) {
+            launch(pkg, flags);
+            return;
+        }
+        SplitService service = SplitService.instance;
+        if (service == null) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Bölünmüş ekran izni")
+                    .setMessage("Erişilebilirlik ayarlarında \"Qashqai Panel\" hizmetini bir kez aç.")
+                    .setPositiveButton("Ayarları aç", (d, w) -> system(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    .setNegativeButton("Vazgeç", null)
+                    .show();
+            return;
+        }
+        service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN);
+        handler.postDelayed(() -> {
+            if (isInMultiWindowMode()) launch(pkg, flags);
+            else Toast.makeText(this, "Ekran bölünemedi", Toast.LENGTH_LONG).show();
+        }, 900);
     }
 
     private void openMusic() {
@@ -187,9 +228,12 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
         new AlertDialog.Builder(this)
                 .setTitle("Ayarlar")
                 .setItems(new String[]{"Sağ ekran: navi veya uygulama", "Müzik uygulaması",
-                                "Şarkı bilgisi için izin ver"},
+                                "Şarkı bilgisi için izin ver",
+                                "Bölünmüş ekran için izin ver", "Bluetooth"},
                         (d, which) -> {
                             if (which == 2) system(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+                            else if (which == 3) system(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+                            else if (which == 4) system(Settings.ACTION_BLUETOOTH_SETTINGS);
                             else pick(which == 0 ? "right" : "music");
                         })
                 .show();
@@ -204,8 +248,11 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
         for (int n = 0; n < names.length; n++) names[n] = list.get(n).loadLabel(pm).toString();
         new AlertDialog.Builder(this)
                 .setTitle("Uygulama seç")
-                .setItems(names, (d, n) -> prefs().edit()
-                        .putString(setting, list.get(n).activityInfo.packageName).apply())
+                .setItems(names, (d, n) -> {
+                    String pkg = list.get(n).activityInfo.packageName;
+                    prefs().edit().putString(setting, pkg).apply();
+                    if (setting.equals("right")) openRight(pkg);
+                })
                 .show();
     }
 

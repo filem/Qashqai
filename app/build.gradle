@@ -6,8 +6,8 @@ android {
         applicationId "de.qashqai.panel"
         minSdk 26
         targetSdk 29
-        versionCode 4
-        versionName "2.2"
+        versionCode 5
+        versionName "2.3"
     }
     lint { checkReleaseBuilds false; abortOnError false }
 }

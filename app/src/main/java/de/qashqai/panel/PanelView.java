@@ -23,7 +23,7 @@ public class PanelView extends View {
     private String pressed;
 
     Mode mode = Mode.HOME;
-    /* Window mode: the panel takes the left half and frames the map window on the right. */
+    /* Built-in map: the panel takes the left half, the map view sits on the right. */
     boolean windows;
     float speed;
     int volume;
@@ -41,11 +41,6 @@ public class PanelView extends View {
     Rect appArea() {
         return new Rect((int) (left + 16 * scale), (int) (84 * scale),
                 (int) (left + 604 * scale), (int) ((h - 136) * scale));
-    }
-
-    /* Where an app window on the left may sit: everything above the button bar. */
-    Rect leftWindow() {
-        return new Rect(0, 0, paneWidth(), (int) ((h - 124) * scale));
     }
 
     Rect rightWindow() {
@@ -71,11 +66,6 @@ public class PanelView extends View {
         if (windows) {
             RectF frame = new RectF(rightWindow());
             card(c, frame, 24);
-            text(c, "Harita penceresi: dokun", frame.centerX(), frame.centerY(), 24 * scale,
-                    GREY, Paint.Align.CENTER, false);
-            /* Kept in panel coordinates, like every other touch target. */
-            hit("right", new RectF((frame.left - left) / scale, frame.top / scale,
-                    (frame.right - left) / scale, frame.bottom / scale));
         }
         c.save();
         c.translate(left, 0);
@@ -250,7 +240,7 @@ public class PanelView extends View {
         if (on || id.equals(pressed)) glow(c, r, 28);
         else card(c, r, 28);
         icon(c, id, r.centerX(), r.top + 44, 46, Color.WHITE);
-        text(c, label, r.centerX(), r.bottom - 16, 18, Color.WHITE, Paint.Align.CENTER, true);
+        text(c, label, r.centerX(), r.bottom - 16, 16, Color.WHITE, Paint.Align.CENTER, true);
         hit(id, r);
     }
 

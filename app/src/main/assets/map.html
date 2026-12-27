@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+html,body,#map{margin:0;height:100%;background:#08131F;color:#9AA9B8;font-family:sans-serif}
+#me{position:absolute;right:10px;bottom:28px;z-index:1000;width:52px;height:52px;border-radius:26px;
+border:2px solid #19D8F5;background:#08131F;color:#19D8F5;font-size:28px;display:none}
+</style>
+</head><body>
+<div id="map"></div>
+<button id="me">&#9678;</button>
+<script>
+if (!window.L) {
+  document.getElementById('map').innerHTML = '<p style="padding:20px">Harita yüklenemedi. İnterneti kontrol edip uygulamayı yeniden aç.</p>';
+} else {
+  var map = L.map('map').setView([51.2, 10.4], 6), dot = null, follow = true, last = null;
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      {maxZoom: 19, attribution: '&copy; OpenStreetMap'}).addTo(map);
+  var me = document.getElementById('me');
+  map.on('dragstart', function () { follow = false; me.style.display = 'block'; });
+  me.onclick = function () { follow = true; me.style.display = 'none'; if (last) map.setView(last, 16); };
+  window.pos = function (lat, lon) {
+    var first = !last;
+    last = [lat, lon];
+    if (!dot) dot = L.circleMarker(last, {radius: 10, color: '#fff', weight: 3, fillColor: '#0a7cff', fillOpacity: 1}).addTo(map);
+    else dot.setLatLng(last);
+    if (follow) map.setView(last, first ? 16 : map.getZoom());
+  };
+}
+</script>
+</body></html>

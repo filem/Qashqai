@@ -3,7 +3,6 @@ package de.qashqai.panel;
 import android.Manifest;
 import android.accessibilityservice.AccessibilityService;
 import android.app.Activity;
-import android.app.ActivityOptions;
 import android.app.AlertDialog;
 import android.content.*;
 import android.content.pm.PackageManager;
@@ -19,12 +18,16 @@ import android.media.session.PlaybackState;
 import android.os.*;
 import android.provider.Settings;
 import android.view.*;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.*;
 import java.util.*;
 
 public class MainActivity extends Activity implements LocationListener, PanelView.Actions {
     private PanelView panel;
     private GridView grid;
+    private WebView map;
+    private Button route;
     private LocationManager lm;
     private AudioManager am;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -42,8 +45,15 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
         lm = (LocationManager) getSystemService(LOCATION_SERVICE);
         FrameLayout root = new FrameLayout(this);
         panel = new PanelView(this, this);
-        panel.windows = prefs().getBoolean("windows", false);
+        panel.windows = mapShown();
         root.addView(panel);
+        map = map();
+        root.addView(map);
+        route = new Button(this);
+        route.setText("YOL TARİFİ");
+        route.setOnClickListener(v -> launch(prefs().getString("right", "com.google.android.apps.maps"),
+                Intent.FLAG_ACTIVITY_NEW_TASK));
+        root.addView(route);
         grid = apps();
         grid.setVisibility(View.GONE);
         root.addView(grid);
@@ -52,7 +62,10 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(a.width(), a.height());
             lp.leftMargin = a.left;
             lp.topMargin = a.top;
-            grid.post(() -> grid.setLayoutParams(lp));
+            grid.post(() -> {
+                grid.setLayoutParams(lp);
+                placeMap();
+            });
         });
         setContentView(root);
         autoSplit();
@@ -69,7 +82,7 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
 
     private void autoSplit() {
         handler.postDelayed(() -> {
-            if ((windowMode() || SplitService.instance != null) && !isInMultiWindowMode() && hasWindowFocus()) openRight();
+            if (!mapShown() && SplitService.instance != null && !isInMultiWindowMode() && hasWindowFocus()) openRight();
         }, 1500);
     }
 
@@ -104,7 +117,7 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
 
     private void system(String action) {
         try {
-            start(new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), false);
+            startActivity(new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (ActivityNotFoundException | SecurityException e) {
             Toast.makeText(this, "Bu cihazda açılamadı", Toast.LENGTH_SHORT).show();
         }
@@ -112,7 +125,7 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
 
     /* Volume, clock and current song. */
     private void refresh() {
-        boolean windows = windowMode();
+        boolean windows = mapShown();
         if (panel.windows != windows) {
             panel.windows = windows;
             panel.layoutPane();
@@ -192,12 +205,6 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
     }
 
     private void openRight(String pkg) {
-        if (windowMode()) {
-            Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
-            if (i != null) start(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), true);
-            else Toast.makeText(this, "Uygulama bulunamadı, Ayarlar'dan seç", Toast.LENGTH_SHORT).show();
-            return;
-        }
         int flags = Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT;
         if (isInMultiWindowMode()) {
             launch(pkg, flags);
@@ -228,29 +235,59 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
             return;
         }
         i.addFlags(flags);
-        if (windowMode() && (flags & Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT) == 0) start(i, false);
-        else startActivity(i);
+        startActivity(i);
     }
 
-    private boolean windowMode() {
-        return prefs().getBoolean("windows", false) && !isInMultiWindowMode();
+    /* The map is hidden in split screen, where another app has the right half. */
+    private boolean mapShown() {
+        return prefs().getBoolean("map", true) && !isInMultiWindowMode();
     }
 
-    /* In window mode apps open as free windows: the map on the right, others above the buttons. */
-    private void start(Intent i, boolean right) {
-        if (!windowMode()) {
-            startActivity(i);
-            return;
+    private WebView map() {
+        WebView w = new WebView(this);
+        w.getSettings().setJavaScriptEnabled(true);
+        /* The OpenStreetMap tile servers ask apps to identify themselves. */
+        w.getSettings().setUserAgentString(w.getSettings().getUserAgentString() + " QashqaiPanel/2.3");
+        w.setBackgroundColor(Color.TRANSPARENT);
+        try (java.io.InputStream in = getAssets().open("map.html")) {
+            String html = new Scanner(in, "UTF-8").useDelimiter("\\A").next();
+            w.loadDataWithBaseURL("https://github.com/filem/Qashqai/", html, "text/html", "UTF-8", null);
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException(e);
         }
-        ActivityOptions o = ActivityOptions.makeBasic();
-        o.setLaunchBounds(right ? panel.rightWindow() : panel.leftWindow());
-        try {
-            /* 5 = freeform. Hidden API; without it some devices ignore the bounds. */
-            ActivityOptions.class.getMethod("setLaunchWindowingMode", int.class).invoke(o, 5);
-        } catch (ReflectiveOperationException e) {
-            /* Bounds alone still work where freeform is the default. */
+        w.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView v, String url) { showLastPosition(); }
+        });
+        return w;
+    }
+
+    private void placeMap() {
+        int visibility = mapShown() ? View.VISIBLE : View.GONE;
+        map.setVisibility(visibility);
+        route.setVisibility(visibility);
+        if (!mapShown()) return;
+        Rect a = panel.rightWindow();
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(a.width(), a.height());
+        lp.leftMargin = a.left;
+        lp.topMargin = a.top;
+        map.setLayoutParams(lp);
+        FrameLayout.LayoutParams b = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.RIGHT);
+        b.topMargin = a.top + 8;
+        b.rightMargin = 16;
+        route.setLayoutParams(b);
+    }
+
+    private void showPosition(Location l) {
+        map.evaluateJavascript("window.pos&&pos(" + l.getLatitude() + "," + l.getLongitude() + ")", null);
+    }
+
+    private void showLastPosition() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return;
+        for (String provider : new String[]{LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER}) {
+            if (!lm.getAllProviders().contains(provider)) continue;
+            Location l = lm.getLastKnownLocation(provider);
+            if (l != null) showPosition(l);
         }
-        startActivity(i, o.toBundle());
     }
 
     private SharedPreferences prefs() { return getSharedPreferences("panel", MODE_PRIVATE); }
@@ -261,15 +298,14 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
                 .setItems(new String[]{"Sağ ekran: navi veya uygulama", "Müzik uygulaması",
                                 "Şarkı bilgisi için izin ver",
                                 "Bölünmüş ekran için izin ver", "Bluetooth",
-                                windowMode() ? "Pencere modunu kapat" : "Pencere modu (deneme)"},
+                                prefs().getBoolean("map", true) ? "Dahili haritayı kapat" : "Dahili haritayı aç"},
                         (d, which) -> {
                             if (which == 2) system(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
                             else if (which == 3) system(Settings.ACTION_ACCESSIBILITY_SETTINGS);
                             else if (which == 4) system(Settings.ACTION_BLUETOOTH_SETTINGS);
                             else if (which == 5) {
-                                prefs().edit().putBoolean("windows", !windowMode()).apply();
+                                prefs().edit().putBoolean("map", !prefs().getBoolean("map", true)).apply();
                                 refresh();
-                                if (windowMode()) openRight();
                             }
                             else pick(which == 0 ? "right" : "music");
                         })
@@ -316,6 +352,7 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
 
     @Override public void onLocationChanged(Location l) {
         panel.speed = l.hasSpeed() ? l.getSpeed() * 3.6f : 0;
+        showPosition(l);
         panel.invalidate();
     }
     @Override public void onStatusChanged(String p, int s, Bundle e) {}

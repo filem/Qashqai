@@ -3,6 +3,7 @@ package de.qashqai.panel;
 import android.Manifest;
 import android.accessibilityservice.AccessibilityService;
 import android.app.Activity;
+import android.app.ActivityOptions;
 import android.app.AlertDialog;
 import android.content.*;
 import android.content.pm.PackageManager;
@@ -41,6 +42,7 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
         lm = (LocationManager) getSystemService(LOCATION_SERVICE);
         FrameLayout root = new FrameLayout(this);
         panel = new PanelView(this, this);
+        panel.windows = prefs().getBoolean("windows", false);
         root.addView(panel);
         grid = apps();
         grid.setVisibility(View.GONE);
@@ -67,7 +69,7 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
 
     private void autoSplit() {
         handler.postDelayed(() -> {
-            if (SplitService.instance != null && !isInMultiWindowMode() && hasWindowFocus()) openRight();
+            if ((windowMode() || SplitService.instance != null) && !isInMultiWindowMode() && hasWindowFocus()) openRight();
         }, 1500);
     }
 
@@ -102,7 +104,7 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
 
     private void system(String action) {
         try {
-            startActivity(new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            start(new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), false);
         } catch (ActivityNotFoundException | SecurityException e) {
             Toast.makeText(this, "Bu cihazda açılamadı", Toast.LENGTH_SHORT).show();
         }
@@ -110,6 +112,11 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
 
     /* Volume, clock and current song. */
     private void refresh() {
+        boolean windows = windowMode();
+        if (panel.windows != windows) {
+            panel.windows = windows;
+            panel.layoutPane();
+        }
         panel.volume = am.getStreamVolume(AudioManager.STREAM_MUSIC);
         panel.muted = am.isStreamMute(AudioManager.STREAM_MUSIC);
         panel.playing = am.isMusicActive();
@@ -184,6 +191,12 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
     }
 
     private void openRight(String pkg) {
+        if (windowMode()) {
+            Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (i != null) start(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), true);
+            else Toast.makeText(this, "Uygulama bulunamadı, Ayarlar'dan seç", Toast.LENGTH_SHORT).show();
+            return;
+        }
         int flags = Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT;
         if (isInMultiWindowMode()) {
             launch(pkg, flags);
@@ -214,7 +227,29 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
             return;
         }
         i.addFlags(flags);
-        startActivity(i);
+        if (windowMode() && (flags & Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT) == 0) start(i, false);
+        else startActivity(i);
+    }
+
+    private boolean windowMode() {
+        return prefs().getBoolean("windows", false) && !isInMultiWindowMode();
+    }
+
+    /* In window mode apps open as free windows: the map on the right, others above the buttons. */
+    private void start(Intent i, boolean right) {
+        if (!windowMode()) {
+            startActivity(i);
+            return;
+        }
+        ActivityOptions o = ActivityOptions.makeBasic();
+        o.setLaunchBounds(right ? panel.rightWindow() : panel.leftWindow());
+        try {
+            /* 5 = freeform. Hidden API; without it some devices ignore the bounds. */
+            ActivityOptions.class.getMethod("setLaunchWindowingMode", int.class).invoke(o, 5);
+        } catch (ReflectiveOperationException e) {
+            /* Bounds alone still work where freeform is the default. */
+        }
+        startActivity(i, o.toBundle());
     }
 
     private SharedPreferences prefs() { return getSharedPreferences("panel", MODE_PRIVATE); }
@@ -224,11 +259,17 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
                 .setTitle("Ayarlar")
                 .setItems(new String[]{"Sağ ekran: navi veya uygulama", "Müzik uygulaması",
                                 "Şarkı bilgisi için izin ver",
-                                "Bölünmüş ekran için izin ver", "Bluetooth"},
+                                "Bölünmüş ekran için izin ver", "Bluetooth",
+                                windowMode() ? "Pencere modunu kapat" : "Pencere modu (deneme)"},
                         (d, which) -> {
                             if (which == 2) system(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
                             else if (which == 3) system(Settings.ACTION_ACCESSIBILITY_SETTINGS);
                             else if (which == 4) system(Settings.ACTION_BLUETOOTH_SETTINGS);
+                            else if (which == 5) {
+                                prefs().edit().putBoolean("windows", !windowMode()).apply();
+                                refresh();
+                                if (windowMode()) openRight();
+                            }
                             else pick(which == 0 ? "right" : "music");
                         })
                 .show();

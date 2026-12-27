@@ -1,0 +1,13 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'de.qashqai.panel'
+    compileSdk 34
+    defaultConfig {
+        applicationId "de.qashqai.panel"
+        minSdk 26
+        targetSdk 29
+        versionCode 1
+        versionName "1.0"
+    }
+    lint { checkReleaseBuilds false; abortOnError false }
+}

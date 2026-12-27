@@ -191,12 +191,7 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
         }
         SplitService service = SplitService.instance;
         if (service == null) {
-            new AlertDialog.Builder(this)
-                    .setTitle("Bölünmüş ekran izni")
-                    .setMessage("Erişilebilirlik ayarlarında \"Qashqai Panel\" hizmetini bir kez aç.")
-                    .setPositiveButton("Ayarları aç", (d, w) -> system(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                    .setNegativeButton("Vazgeç", null)
-                    .show();
+            Toast.makeText(this, "Deneme sürümünde ekran bölme yok", Toast.LENGTH_SHORT).show();
             return;
         }
         service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN);

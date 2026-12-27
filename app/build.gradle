@@ -3,7 +3,7 @@ android {
     namespace 'de.qashqai.panel'
     compileSdk 34
     defaultConfig {
-        applicationId "de.qashqai.panel"
+        applicationId "de.qashqai.panel.test"
         minSdk 26
         targetSdk 29
         versionCode 3

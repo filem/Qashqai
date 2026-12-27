@@ -1,3 +1,4 @@
 <resources>
+    <color name="icon_back">#08131F</color>
     <string name="split_info">Ekranı bölmek için kullanılır: panel solda, seçilen uygulama sağda.</string>
 </resources>

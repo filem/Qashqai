@@ -23,6 +23,8 @@ public class PanelView extends View {
     private String pressed;
 
     Mode mode = Mode.HOME;
+    /* Window mode: the panel takes the left half and frames the map window on the right. */
+    boolean windows;
     float speed;
     int volume;
     boolean muted, playing;
@@ -37,60 +39,86 @@ public class PanelView extends View {
 
     /* Area for the app grid, in real pixels. */
     Rect appArea() {
-        return new Rect((int) (left + 16 * scale), (int) (104 * scale),
+        return new Rect((int) (left + 16 * scale), (int) (84 * scale),
                 (int) (left + 604 * scale), (int) ((h - 136) * scale));
     }
 
+    /* Where an app window on the left may sit: everything above the button bar. */
+    Rect leftWindow() {
+        return new Rect(0, 0, paneWidth(), (int) ((h - 124) * scale));
+    }
+
+    Rect rightWindow() {
+        return new Rect(getWidth() / 2 + 8, 8, getWidth() - 8, getHeight() - 8);
+    }
+
+    private int paneWidth() { return windows ? getWidth() / 2 : getWidth(); }
+
+    void layoutPane() {
+        if (getWidth() == 0) return;
+        scale = Math.min(paneWidth() / 620f, getHeight() / 660f);
+        left = (paneWidth() - 620 * scale) / 2;
+        h = getHeight() / scale;
+    }
+
     @Override protected void onSizeChanged(int w, int height, int ow, int oh) {
-        scale = Math.min(w / 620f, height / 660f);
-        left = (w - 620 * scale) / 2;
-        h = height / scale;
+        layoutPane();
     }
 
     @Override protected void onDraw(Canvas c) {
         c.drawColor(BG);
+        hits.clear();
+        if (windows) {
+            RectF frame = new RectF(rightWindow());
+            card(c, frame, 24);
+            text(c, "Harita penceresi: dokun", frame.centerX(), frame.centerY(), 24 * scale,
+                    GREY, Paint.Align.CENTER, false);
+            /* Kept in panel coordinates, like every other touch target. */
+            hit("right", new RectF((frame.left - left) / scale, frame.top / scale,
+                    (frame.right - left) / scale, frame.bottom / scale));
+        }
         c.save();
         c.translate(left, 0);
         c.scale(scale, scale);
-        hits.clear();
         header(c);
 
-        RectF main = new RectF(8, 96, 612, h - 128);
+        RectF main = new RectF(8, 76, 612, h - 128);
         card(c, main, 30);
         if (mode == Mode.HOME) {
             float stripTop = main.bottom - 124;
             gauge(c, main.top, stripTop);
             strip(c, new RectF(16, stripTop, 604, main.bottom - 8));
         } else if (mode == Mode.MUSIC) {
-            music(c, new RectF(16, 104, 604, main.bottom - 8));
+            music(c, new RectF(16, 84, 604, main.bottom - 8));
         }
 
-        String[] ids = {"apps", "music", "phone", "right", "settings"};
-        String[] labels = {"UYGULAMA", "MÜZİK", "TELEFON", "SAĞ EKRAN", "AYARLAR"};
-        for (int i = 0; i < ids.length; i++) {
-            float x = 8 + i * 122;
-            boolean on = (ids[i].equals("apps") && mode == Mode.APPS)
-                    || (ids[i].equals("music") && mode == Mode.MUSIC);
-            button(c, ids[i], labels[i], new RectF(x, h - 118, x + 116, h - 8), on);
-        }
+        float top = h - 118, bottom = h - 8;
+        button(c, "apps", "UYGULAMA", new RectF(8, top, 108, bottom), mode == Mode.APPS);
+        button(c, "music", "MÜZİK", new RectF(114, top, 214, bottom), mode == Mode.MUSIC);
+        button(c, "phone", "TELEFON", new RectF(220, top, 320, bottom), false);
+        volumeBar(c, new RectF(326, top, 506, bottom));
+        button(c, "settings", "AYARLAR", new RectF(512, top, 612, bottom), false);
         c.restore();
     }
 
     private void header(Canvas c) {
         /* With the gauge hidden, the speed takes the place of the title. */
         String title = mode == Mode.HOME ? "QASHQAI" : Math.round(speed) + " km/h";
-        text(c, title, 12, 60, 30, Color.WHITE, Paint.Align.LEFT, true);
-        RectF pill = new RectF(178, 14, 472, 82);
-        card(c, pill, 33);
-        hit("down", new RectF(178, 14, 272, 82));
-        hit("up", new RectF(378, 14, 472, 82));
-        text(c, "−", 218, 62, 44, Color.WHITE, Paint.Align.CENTER, false);
-        text(c, "+", 432, 62, 44, Color.WHITE, Paint.Align.CENTER, false);
-        icon(c, muted ? "mute" : "volume", 298, 48, 32, Color.WHITE);
-        hit("mute", new RectF(272, 14, 378, 82));
-        text(c, String.valueOf(volume), 348, 60, 34, Color.WHITE, Paint.Align.CENTER, false);
+        text(c, title, 12, 52, 30, Color.WHITE, Paint.Align.LEFT, true);
         String now = new SimpleDateFormat("HH:mm", Locale.GERMANY).format(new Date());
-        text(c, now, 608, 61, 40, Color.WHITE, Paint.Align.RIGHT, true);
+        text(c, now, 608, 54, 40, Color.WHITE, Paint.Align.RIGHT, true);
+    }
+
+    private void volumeBar(Canvas c, RectF r) {
+        card(c, r, 28);
+        float y = r.centerY();
+        hit("down", new RectF(r.left, r.top, r.left + 60, r.bottom));
+        hit("mute", new RectF(r.left + 60, r.top, r.right - 60, r.bottom));
+        hit("up", new RectF(r.right - 60, r.top, r.right, r.bottom));
+        text(c, "−", r.left + 30, y + 16, 50, Color.WHITE, Paint.Align.CENTER, false);
+        text(c, "+", r.right - 30, y + 16, 50, Color.WHITE, Paint.Align.CENTER, false);
+        icon(c, muted ? "mute" : "volume", r.centerX(), y - 20, 40, Color.WHITE);
+        text(c, String.valueOf(volume), r.centerX(), y + 36, 30, Color.WHITE, Paint.Align.CENTER, true);
     }
 
     /* One-row player for the home screen. */

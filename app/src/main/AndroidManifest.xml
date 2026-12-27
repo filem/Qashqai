@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
-    <application android:label="Qashqai Test" android:resizeableActivity="true">
+    <application android:icon="@drawable/ic_app" android:label="Qashqai Test" android:resizeableActivity="true">
         <activity android:name=".MainActivity" android:exported="true"
             android:launchMode="singleTask" android:screenOrientation="sensorLandscape"
             android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"

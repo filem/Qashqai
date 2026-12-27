@@ -116,6 +116,7 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
         if (panel.windows != windows) {
             panel.windows = windows;
             panel.layoutPane();
+            panel.requestLayout();
         }
         panel.volume = am.getStreamVolume(AudioManager.STREAM_MUSIC);
         panel.muted = am.isStreamMute(AudioManager.STREAM_MUSIC);

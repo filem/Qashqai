@@ -3,102 +3,159 @@ package de.qashqai.panel;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.Intent;
-import android.content.SharedPreferences;
+import android.content.*;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.location.*;
 import android.media.AudioManager;
-import android.os.Bundle;
+import android.media.MediaMetadata;
+import android.media.session.*;
+import android.os.*;
+import android.provider.Settings;
 import android.view.*;
 import android.widget.*;
 import java.util.*;
 
-public class MainActivity extends Activity implements LocationListener {
-    private GaugeView gauge;
-    private TextView digital;
-    private FrameLayout bottom;
+public class MainActivity extends Activity implements LocationListener, PanelView.Actions {
+    private PanelView panel;
+    private GridView grid;
     private LocationManager lm;
-    private String open = "";
+    private AudioManager am;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            refresh();
+            handler.postDelayed(this, 1000);
+        }
+    };
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        LinearLayout root = column();
-        root.setBackgroundColor(Color.BLACK);
-
-        digital = new TextView(this);
-        digital.setTextColor(Color.WHITE);
-        digital.setTextSize(48);
-        digital.setGravity(Gravity.CENTER);
-        digital.setText("0 km/h");
-        digital.setVisibility(View.GONE);
-        root.addView(digital);
-
-        gauge = new GaugeView(this);
-        root.addView(gauge, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        bottom = new FrameLayout(this);
-        bottom.setVisibility(View.GONE);
-        root.addView(bottom, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        LinearLayout bar = new LinearLayout(this);
-        add(bar, "Müzik", v -> show("music"));
-        add(bar, "Uygulamalar", v -> show("apps"));
-        add(bar, "Sağ ekran", v -> openRight());
-        add(bar, "Ayarlar", v -> settings());
-        root.addView(bar);
-        setContentView(root);
-
+        am = (AudioManager) getSystemService(AUDIO_SERVICE);
         lm = (LocationManager) getSystemService(LOCATION_SERVICE);
+        FrameLayout root = new FrameLayout(this);
+        panel = new PanelView(this, this);
+        root.addView(panel);
+        grid = apps();
+        grid.setVisibility(View.GONE);
+        root.addView(grid);
+        panel.addOnLayoutChangeListener((v, l, t, r, bt, ol, ot, or, ob) -> {
+            Rect a = panel.appArea();
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(a.width(), a.height());
+            lp.leftMargin = a.left;
+            lp.topMargin = a.top;
+            grid.post(() -> grid.setLayoutParams(lp));
+        });
+        setContentView(root);
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
                     Manifest.permission.ACCESS_COARSE_LOCATION}, 1);
     }
 
-    /* Same button again returns to the analog gauge. */
-    private void show(String what) {
-        open = open.equals(what) ? "" : what;
-        boolean panel = !open.isEmpty();
-        gauge.setVisibility(panel ? View.GONE : View.VISIBLE);
-        digital.setVisibility(panel ? View.VISIBLE : View.GONE);
-        bottom.setVisibility(panel ? View.VISIBLE : View.GONE);
-        bottom.removeAllViews();
-        if (open.equals("music")) bottom.addView(music());
-        if (open.equals("apps")) bottom.addView(apps());
+    @Override public void on(String id) {
+        switch (id) {
+            case "home": mode(PanelView.Mode.HOME); break;
+            case "music": mode(panel.mode == PanelView.Mode.MUSIC ? PanelView.Mode.HOME : PanelView.Mode.MUSIC); break;
+            case "apps": mode(panel.mode == PanelView.Mode.APPS ? PanelView.Mode.HOME : PanelView.Mode.APPS); break;
+            case "right": openRight(); break;
+            case "settings": settings(); break;
+            case "player": openMusic(); break;
+            case "phone": system(Intent.ACTION_DIAL); break;
+            case "bluetooth": system(Settings.ACTION_BLUETOOTH_SETTINGS); break;
+            case "up": volume(AudioManager.ADJUST_RAISE); break;
+            case "down": volume(AudioManager.ADJUST_LOWER); break;
+            case "mute": volume(AudioManager.ADJUST_TOGGLE_MUTE); break;
+            case "prev": key(KeyEvent.KEYCODE_MEDIA_PREVIOUS); break;
+            case "play": key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE); break;
+            case "next": key(KeyEvent.KEYCODE_MEDIA_NEXT); break;
+        }
+        handler.postDelayed(this::refresh, 300);
     }
 
-    private View music() {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER);
-        add(row, "⏮", v -> key(KeyEvent.KEYCODE_MEDIA_PREVIOUS));
-        add(row, "⏯", v -> key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
-        add(row, "⏭", v -> key(KeyEvent.KEYCODE_MEDIA_NEXT));
-        add(row, "Aç", v -> openMusic());
-        return row;
+    private void mode(PanelView.Mode m) {
+        panel.mode = m;
+        grid.setVisibility(m == PanelView.Mode.APPS ? View.VISIBLE : View.GONE);
+        panel.invalidate();
+    }
+
+    private void volume(int direction) {
+        am.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, 0);
+    }
+
+    private void system(String action) {
+        try {
+            startActivity(new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (ActivityNotFoundException | SecurityException e) {
+            Toast.makeText(this, "Bu cihazda açılamadı", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /* Volume, clock and current song. */
+    private void refresh() {
+        panel.volume = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+        panel.muted = am.isStreamMute(AudioManager.STREAM_MUSIC);
+        panel.playing = am.isMusicActive();
+        MediaController player = null;
+        try {
+            MediaSessionManager sessions = (MediaSessionManager) getSystemService(MEDIA_SESSION_SERVICE);
+            List<MediaController> all = sessions.getActiveSessions(new ComponentName(this, MediaListener.class));
+            if (!all.isEmpty()) player = all.get(0);
+        } catch (SecurityException e) {
+            /* Notification access not granted yet. */
+        }
+        MediaMetadata m = player == null ? null : player.getMetadata();
+        panel.title = m == null ? null : m.getString(MediaMetadata.METADATA_KEY_TITLE);
+        panel.artist = m == null ? null : m.getString(MediaMetadata.METADATA_KEY_ARTIST);
+        panel.art = m == null ? null : m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+        panel.duration = m == null ? 0 : m.getLong(MediaMetadata.METADATA_KEY_DURATION);
+        PlaybackState state = player == null ? null : player.getPlaybackState();
+        panel.position = 0;
+        if (state != null) {
+            panel.playing = state.getState() == PlaybackState.STATE_PLAYING;
+            panel.position = state.getPosition();
+            if (panel.playing)
+                panel.position += (long) ((SystemClock.elapsedRealtime() - state.getLastPositionUpdateTime())
+                        * state.getPlaybackSpeed());
+        }
+        panel.invalidate();
     }
 
     private void key(int code) {
-        AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
         am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
         am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
     }
 
-    private View apps() {
+    private GridView apps() {
         PackageManager pm = getPackageManager();
         Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> list = pm.queryIntentActivities(i, 0);
         list.sort(new ResolveInfo.DisplayNameComparator(pm));
-        List<String> names = new ArrayList<>();
-        for (ResolveInfo r : list) names.add(r.loadLabel(pm).toString());
-        GridView grid = new GridView(this);
-        grid.setNumColumns(3);
-        grid.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, names));
-        grid.setOnItemClickListener((a, v, pos, id) -> {
-            Intent start = pm.getLaunchIntentForPackage(list.get(pos).activityInfo.packageName);
-            if (start != null) startActivity(start);
+        GridView g = new GridView(this);
+        g.setNumColumns(4);
+        g.setAdapter(new BaseAdapter() {
+            @Override public int getCount() { return list.size(); }
+            @Override public Object getItem(int n) { return list.get(n); }
+            @Override public long getItemId(int n) { return n; }
+            @Override public View getView(int n, View old, ViewGroup parent) {
+                TextView t = old == null ? new TextView(MainActivity.this) : (TextView) old;
+                int size = parent.getWidth() / 9;
+                android.graphics.drawable.Drawable d = list.get(n).loadIcon(pm);
+                d.setBounds(0, 0, size, size);
+                t.setCompoundDrawables(null, d, null, null);
+                t.setText(list.get(n).loadLabel(pm));
+                t.setTextColor(Color.WHITE);
+                t.setSingleLine(true);
+                t.setGravity(Gravity.CENTER);
+                t.setPadding(4, 12, 4, 12);
+                return t;
+            }
         });
-        return grid;
+        g.setOnItemClickListener((a, v, pos, id) ->
+                launch(list.get(pos).activityInfo.packageName, Intent.FLAG_ACTIVITY_NEW_TASK));
+        return g;
     }
 
     private void openRight() {
@@ -127,8 +184,12 @@ public class MainActivity extends Activity implements LocationListener {
     private void settings() {
         new AlertDialog.Builder(this)
                 .setTitle("Ayarlar")
-                .setItems(new String[]{"Sağ ekran: navi veya uygulama", "Müzik uygulaması"},
-                        (d, which) -> pick(which == 0 ? "right" : "music"))
+                .setItems(new String[]{"Sağ ekran: navi veya uygulama", "Müzik uygulaması",
+                                "Şarkı bilgisi için izin ver"},
+                        (d, which) -> {
+                            if (which == 2) system(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+                            else pick(which == 0 ? "right" : "music");
+                        })
                 .show();
     }
 
@@ -146,27 +207,16 @@ public class MainActivity extends Activity implements LocationListener {
                 .show();
     }
 
-    private LinearLayout column() {
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
-        return l;
-    }
-
-    private void add(LinearLayout parent, String text, View.OnClickListener click) {
-        Button b = new Button(this);
-        b.setText(text);
-        b.setOnClickListener(click);
-        parent.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
-    }
-
     @Override protected void onStart() {
         super.onStart();
         listen();
+        handler.post(tick);
     }
 
     /* onStop, not onPause: in split screen the gauge must keep updating while Maps has focus. */
     @Override protected void onStop() {
         lm.removeUpdates(this);
+        handler.removeCallbacks(tick);
         super.onStop();
     }
 
@@ -179,9 +229,8 @@ public class MainActivity extends Activity implements LocationListener {
     }
 
     @Override public void onLocationChanged(Location l) {
-        float kmh = l.hasSpeed() ? l.getSpeed() * 3.6f : 0;
-        gauge.setSpeed(kmh);
-        digital.setText(Math.round(kmh) + " km/h");
+        panel.speed = l.hasSpeed() ? l.getSpeed() * 3.6f : 0;
+        panel.invalidate();
     }
     @Override public void onStatusChanged(String p, int s, Bundle e) {}
     @Override public void onProviderEnabled(String p) {}

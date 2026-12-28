@@ -85,6 +85,7 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
     /* Opened again from the car's launcher: restore the two halves. */
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (intent.getBooleanExtra("apps", false)) mode(PanelView.Mode.APPS);
         autoSplit();
     }
 
@@ -404,13 +405,19 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
                 .setItems(names, (d, n) -> {
                     String pkg = list.get(n).activityInfo.packageName;
                     prefs().edit().putString(setting, pkg).apply();
-                    if (setting.equals("right")) openRight(pkg);
+                    if (setting.equals("right")) {
+                        /* A chosen app takes the right half instead of the built-in map. */
+                        prefs().edit().putBoolean("map", false).putBoolean("windows", false).apply();
+                        refresh();
+                        openRight(pkg);
+                    }
                 })
                 .show();
     }
 
     @Override protected void onStart() {
         super.onStart();
+        if (SplitService.instance != null) SplitService.instance.hideBar();
         listen();
         handler.post(tick);
     }
@@ -419,6 +426,8 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
     @Override protected void onStop() {
         lm.removeUpdates(this);
         handler.removeCallbacks(tick);
+        /* Another app now covers the panel on the left half. */
+        if (isInMultiWindowMode() && SplitService.instance != null) SplitService.instance.showBar();
         super.onStop();
     }
 

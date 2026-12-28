@@ -43,6 +43,11 @@ public class PanelView extends View {
                 (int) (left + 604 * scale), (int) ((h - 136) * scale));
     }
 
+    /* Where an app window on the left may sit: everything above the button bar. */
+    Rect leftWindow() {
+        return new Rect(0, 0, paneWidth(), (int) ((h - 124) * scale));
+    }
+
     Rect rightWindow() {
         return new Rect(getWidth() / 2 + 8, 8, getWidth() - 8, getHeight() - 8);
     }
@@ -66,6 +71,11 @@ public class PanelView extends View {
         if (windows) {
             RectF frame = new RectF(rightWindow());
             card(c, frame, 24);
+            /* Only seen when the built-in map is not covering the frame. */
+            text(c, "Harita için dokun", frame.centerX(), frame.centerY(), 24 * scale,
+                    GREY, Paint.Align.CENTER, false);
+            hit("right", new RectF((frame.left - left) / scale, frame.top / scale,
+                    (frame.right - left) / scale, frame.bottom / scale));
         }
         c.save();
         c.translate(left, 0);

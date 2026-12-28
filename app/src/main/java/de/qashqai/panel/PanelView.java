@@ -13,8 +13,8 @@ public class PanelView extends View {
 
     public interface Actions { void on(String id); }
 
-    private static final int CYAN = 0xFF19D8F5, BG = 0xFF02070D, CARD = 0xFF08131F,
-            LINE = 0xFF1C4662, GREY = 0xFF9AA9B8;
+    private static final int CYAN = 0xFF3DD9FF, BLUE = 0xFF4B6BFF, BG = 0xFF05080F, CARD = 0xFF111A2A,
+            LINE = 0xFF263349, GREY = 0xFF8D9AB0;
 
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Map<String, RectF> hits = new LinkedHashMap<>();
@@ -66,7 +66,10 @@ public class PanelView extends View {
     }
 
     @Override protected void onDraw(Canvas c) {
-        c.drawColor(BG);
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(new LinearGradient(0, 0, 0, getHeight(), 0xFF0C1424, BG, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, getWidth(), getHeight(), p);
+        p.setShader(null);
         hits.clear();
         if (windows) {
             RectF frame = new RectF(rightWindow());
@@ -93,32 +96,38 @@ public class PanelView extends View {
         }
 
         float top = h - 118, bottom = h - 8;
-        button(c, "apps", "UYGULAMA", new RectF(8, top, 108, bottom), mode == Mode.APPS);
-        button(c, "music", "MÜZİK", new RectF(114, top, 214, bottom), mode == Mode.MUSIC);
-        button(c, "phone", "TELEFON", new RectF(220, top, 320, bottom), false);
-        volumeBar(c, new RectF(326, top, 506, bottom));
-        button(c, "settings", "AYARLAR", new RectF(512, top, 612, bottom), false);
+        card(c, new RectF(8, top, 612, bottom), 36);
+        button(c, "apps", "Uygulama", new RectF(14, top + 6, 108, bottom - 6), mode == Mode.APPS);
+        button(c, "music", "Müzik", new RectF(114, top + 6, 208, bottom - 6), mode == Mode.MUSIC);
+        button(c, "phone", "Telefon", new RectF(214, top + 6, 308, bottom - 6), false);
+        volumeBar(c, new RectF(320, top + 10, 506, bottom - 10));
+        button(c, "settings", "Ayarlar", new RectF(512, top + 6, 606, bottom - 6), false);
         c.restore();
     }
 
     private void header(Canvas c) {
-        /* With the gauge hidden, the speed takes the place of the title. */
+        Date now = new Date();
+        String time = new SimpleDateFormat("HH:mm", Locale.GERMANY).format(now);
+        text(c, time, 16, 56, 46, Color.WHITE, Paint.Align.LEFT, true);
+        String date = new SimpleDateFormat("EEEE, d MMMM", new Locale("tr", "TR")).format(now);
+        text(c, date, 156, 52, 22, GREY, Paint.Align.LEFT, false);
+        /* With the gauge hidden, the speed takes the place of the car name. */
         String title = mode == Mode.HOME ? "QASHQAI" : Math.round(speed) + " km/h";
-        text(c, title, 12, 52, 30, Color.WHITE, Paint.Align.LEFT, true);
-        String now = new SimpleDateFormat("HH:mm", Locale.GERMANY).format(new Date());
-        text(c, now, 608, 54, 40, Color.WHITE, Paint.Align.RIGHT, true);
+        text(c, title, 602, 52, 26, CYAN, Paint.Align.RIGHT, true);
     }
 
     private void volumeBar(Canvas c, RectF r) {
-        card(c, r, 28);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFF1B2740);
+        c.drawRoundRect(r, r.height() / 2, r.height() / 2, p);
         float y = r.centerY();
         hit("down", new RectF(r.left, r.top, r.left + 60, r.bottom));
         hit("mute", new RectF(r.left + 60, r.top, r.right - 60, r.bottom));
         hit("up", new RectF(r.right - 60, r.top, r.right, r.bottom));
         text(c, "−", r.left + 30, y + 16, 50, Color.WHITE, Paint.Align.CENTER, false);
         text(c, "+", r.right - 30, y + 16, 50, Color.WHITE, Paint.Align.CENTER, false);
-        icon(c, muted ? "mute" : "volume", r.centerX(), y - 20, 40, Color.WHITE);
-        text(c, String.valueOf(volume), r.centerX(), y + 36, 30, Color.WHITE, Paint.Align.CENTER, true);
+        icon(c, muted ? "mute" : "volume", r.centerX(), y - 17, 34, GREY);
+        text(c, String.valueOf(volume), r.centerX(), y + 32, 28, Color.WHITE, Paint.Align.CENTER, true);
     }
 
     /* One-row player for the home screen. */
@@ -154,50 +163,25 @@ public class PanelView extends View {
     }
 
     private void gauge(Canvas c, float top, float bottom) {
-        float cx = 310, r = Math.min(270, (bottom - top) * 0.62f), cy = top + 30 + r;
+        float cx = 310, r = Math.min(200, (bottom - top) * 0.58f), cy = top + 28 + r;
         RectF oval = new RectF(cx - r, cy - r, cx + r, cy + r);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeCap(Paint.Cap.ROUND);
-        for (int w = 34; w >= 10; w -= 12) {
-            p.setStrokeWidth(w);
-            p.setColor(w == 10 ? LINE : 0x1419D8F5);
-            c.drawArc(oval, 165, 210, false, p);
+        p.setStrokeWidth(22);
+        p.setColor(0xFF1B2740);
+        c.drawArc(oval, 150, 240, false, p);
+        if (speed >= 1) {
+            SweepGradient sweep = new SweepGradient(cx, cy, new int[]{BLUE, CYAN}, new float[]{0, 240 / 360f});
+            Matrix turn = new Matrix();
+            turn.setRotate(138, cx, cy);
+            sweep.setLocalMatrix(turn);
+            p.setColor(Color.WHITE);
+            p.setShader(sweep);
+            c.drawArc(oval, 150, 240 * Math.min(speed, 220) / 220f, false, p);
+            p.setShader(null);
         }
-        p.setStrokeWidth(10);
-        p.setColor(CYAN);
-        c.drawArc(oval, 165, 210 * Math.min(speed, 220) / 220f, false, p);
-        p.setStrokeWidth(3);
-        for (int i = 0; i <= 22; i++) {
-            double a = Math.toRadians(165 + i * 210 / 22.0);
-            float cos = (float) Math.cos(a), sin = (float) Math.sin(a);
-            p.setColor(i * 10 <= speed ? CYAN : GREY);
-            float in = i % 2 == 0 ? r - 36 : r - 26;
-            c.drawLine(cx + cos * in, cy + sin * in, cx + cos * (r - 16), cy + sin * (r - 16), p);
-        }
-        float mid = top + (bottom - top) * 0.45f;
-        text(c, String.valueOf(Math.round(speed)), cx, mid, 150, Color.WHITE, Paint.Align.CENTER, true);
-        text(c, "km/h", cx, mid + 44, 34, Color.WHITE, Paint.Align.CENTER, false);
-
-        /* Road lines and a simple generic car seen from behind. */
-        float base = bottom - 14;
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(4);
-        p.setColor(0x9919D8F5);
-        for (int s = -1; s <= 1; s += 2) {
-            c.drawLine(cx + s * 90, base - 90, cx + s * 210, base, p);
-            c.drawLine(cx + s * 110, base - 80, cx + s * 290, base, p);
-        }
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(0xFFDDE6EE);
-        c.drawRoundRect(cx - 62, base - 62, cx + 62, base - 14, 16, 16, p);
-        c.drawRoundRect(cx - 46, base - 96, cx + 46, base - 46, 22, 22, p);
-        p.setColor(CARD);
-        c.drawRoundRect(cx - 36, base - 87, cx + 36, base - 60, 10, 10, p);
-        c.drawRect(cx - 50, base - 14, cx - 32, base, p);
-        c.drawRect(cx + 32, base - 14, cx + 50, base, p);
-        p.setColor(0xFFFF3B3B);
-        c.drawRoundRect(cx - 56, base - 50, cx - 34, base - 40, 4, 4, p);
-        c.drawRoundRect(cx + 34, base - 50, cx + 56, base - 40, 4, 4, p);
+        text(c, String.valueOf(Math.round(speed)), cx, cy + 20, r * 0.78f, Color.WHITE, Paint.Align.CENTER, true);
+        text(c, "km/h", cx, cy + 58, 28, GREY, Paint.Align.CENTER, false);
     }
 
     private void music(Canvas c, RectF r) {
@@ -247,10 +231,10 @@ public class PanelView extends View {
     }
 
     private void button(Canvas c, String id, String label, RectF r, boolean on) {
-        if (on || id.equals(pressed)) glow(c, r, 28);
-        else card(c, r, 28);
-        icon(c, id, r.centerX(), r.top + 44, 46, Color.WHITE);
-        text(c, label, r.centerX(), r.bottom - 16, 16, Color.WHITE, Paint.Align.CENTER, true);
+        boolean active = on || id.equals(pressed);
+        if (active) glow(c, r, 28);
+        icon(c, id, r.centerX(), r.top + 38, 40, active ? CYAN : Color.WHITE);
+        text(c, label, r.centerX(), r.bottom - 12, 17, active ? CYAN : GREY, Paint.Align.CENTER, false);
         hit(id, r);
     }
 
@@ -259,21 +243,14 @@ public class PanelView extends View {
         p.setColor(CARD);
         c.drawRoundRect(r, radius, radius, p);
         p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(2);
-        p.setColor(LINE);
+        p.setStrokeWidth(1);
+        p.setColor(0x18FFFFFF);
         c.drawRoundRect(r, radius, radius, p);
     }
 
     private void glow(Canvas c, RectF r, float radius) {
         p.setStyle(Paint.Style.FILL);
-        p.setColor(0xFF0B3344);
-        c.drawRoundRect(r, radius, radius, p);
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(10);
-        p.setColor(0x3319D8F5);
-        c.drawRoundRect(r, radius, radius, p);
-        p.setStrokeWidth(3);
-        p.setColor(CYAN);
+        p.setColor(0x2E3DD9FF);
         c.drawRoundRect(r, radius, radius, p);
     }
 

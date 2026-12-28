@@ -51,7 +51,14 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
         map = map();
         root.addView(map);
         route = new Button(this);
-        route.setText("YOL TARİFİ");
+        route.setText("Yol tarifi");
+        route.setAllCaps(false);
+        route.setTextColor(Color.WHITE);
+        android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable();
+        pill.setColor(0xFF4B6BFF);
+        pill.setCornerRadius(60);
+        route.setBackground(pill);
+        route.setPadding(32, 0, 32, 0);
         route.setOnClickListener(v -> launch(prefs().getString("right", "com.google.android.apps.maps"),
                 Intent.FLAG_ACTIVITY_NEW_TASK));
         root.addView(route);
@@ -301,6 +308,12 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
         /* The OpenStreetMap tile servers ask apps to identify themselves. */
         w.getSettings().setUserAgentString(w.getSettings().getUserAgentString() + " QashqaiPanel/2.3");
         w.setBackgroundColor(Color.TRANSPARENT);
+        w.setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View v, android.graphics.Outline o) {
+                o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), 28);
+            }
+        });
+        w.setClipToOutline(true);
         try (java.io.InputStream in = getAssets().open("map.html")) {
             String html = new Scanner(in, "UTF-8").useDelimiter("\\A").next();
             w.loadDataWithBaseURL("https://github.com/filem/Qashqai/", html, "text/html", "UTF-8", null);

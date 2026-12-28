@@ -6,10 +6,12 @@ android {
         applicationId "de.qashqai.panel"
         minSdk 26
         targetSdk 29
-        versionCode 9
-        versionName "3.0"
+        versionCode 10
+        versionName "3.1"
     }
     buildFeatures { aidl true }
+    /* Not debuggable: a phone set to "wait for debugger" would otherwise stall the app. */
+    buildTypes { debug { debuggable false } }
     lint { checkReleaseBuilds false; abortOnError false }
 }
 dependencies {

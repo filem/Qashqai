@@ -109,7 +109,12 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
             case "home": mode(PanelView.Mode.HOME); break;
             case "music": mode(panel.mode == PanelView.Mode.MUSIC ? PanelView.Mode.HOME : PanelView.Mode.MUSIC); break;
             case "apps": mode(panel.mode == PanelView.Mode.APPS ? PanelView.Mode.HOME : PanelView.Mode.APPS); break;
-            case "right": openRight(); break;
+            /* The empty right frame: bring the built-in map back. */
+            case "right":
+                prefs().edit().putBoolean("map", true).putBoolean("windows", false).apply();
+                refresh();
+                panel.requestLayout();
+                break;
             case "settings": settings(); break;
             case "player": openMusic(); break;
             case "phone": system(Intent.ACTION_DIAL); break;

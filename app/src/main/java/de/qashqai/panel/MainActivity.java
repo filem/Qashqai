@@ -29,6 +29,7 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
     private GridView grid;
     private WebView map;
     private Button route;
+    private LeftScreen leftScreen;
     private LocationManager lm;
     private AudioManager am;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -65,6 +66,9 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
         grid = apps();
         grid.setVisibility(View.GONE);
         root.addView(grid);
+        leftScreen = new LeftScreen(this, () -> mode(PanelView.Mode.HOME));
+        leftScreen.setVisibility(View.GONE);
+        root.addView(leftScreen);
         panel.addOnLayoutChangeListener((v, l, t, r, bt, ol, ot, or, ob) -> {
             Rect a = panel.appArea();
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(a.width(), a.height());
@@ -73,6 +77,11 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
             grid.post(() -> {
                 grid.setLayoutParams(lp);
                 placeMap();
+                Rect s = panel.leftWindow();
+                Rect pane = panel.appArea();
+                FrameLayout.LayoutParams lw = new FrameLayout.LayoutParams(pane.width(), s.bottom);
+                lw.leftMargin = pane.left;
+                leftScreen.setLayoutParams(lw);
             });
         });
         setContentView(root);
@@ -117,7 +126,23 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
     private void mode(PanelView.Mode m) {
         panel.mode = m;
         grid.setVisibility(m == PanelView.Mode.APPS ? View.VISIBLE : View.GONE);
+        leftScreen.setVisibility(m == PanelView.Mode.HOME && leftScreen.open ? View.VISIBLE : View.GONE);
         panel.invalidate();
+    }
+
+    /* Opens the app inside the left half. False when Shizuku is not running. */
+    private boolean openLeft(Intent i) {
+        if (isInMultiWindowMode()) return false;
+        if (!leftScreen.available()) {
+            Toast.makeText(this, "Shizuku çalışmıyor: uygulama tam ekran açılıyor", Toast.LENGTH_LONG).show();
+            return false;
+        }
+        ComponentName target = i.resolveActivity(getPackageManager());
+        if (target == null) return false;
+        leftScreen.open = true;
+        mode(PanelView.Mode.HOME);
+        leftScreen.show(target.flattenToString());
+        return true;
     }
 
     private void volume(int direction) {
@@ -265,6 +290,8 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
 
     /* In window mode apps open as free windows: the map on the right, others above the buttons. */
     private void start(Intent i, boolean right) {
+        boolean app = i.getComponent() != null || Intent.ACTION_DIAL.equals(i.getAction());
+        if (!right && app && openLeft(i)) return;
         if (!windowMode()) {
             startActivity(i);
             return;
@@ -296,7 +323,9 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
                         + "Cihaz serbest pencere özelliği: " + yes(feature) + "\n"
                         + "Geliştirici serbest pencere ayarı: "
                         + yes(Settings.Global.getInt(getContentResolver(), "enable_freeform_support", 0) == 1) + "\n"
-                        + "Pencere komutu erişilebilir: " + yes(method))
+                        + "Pencere komutu erişilebilir: " + yes(method) + "\n"
+                        + "Shizuku çalışıyor: " + yes(leftScreen.available()) + "\n"
+                        + "Shizuku izni: " + yes(leftScreen.permitted()))
                 .setPositiveButton("Tamam", null)
                 .show();
     }
@@ -413,6 +442,11 @@ public class MainActivity extends Activity implements LocationListener, PanelVie
                     }
                 })
                 .show();
+    }
+
+    @Override protected void onDestroy() {
+        leftScreen.destroy();
+        super.onDestroy();
     }
 
     @Override protected void onStart() {
